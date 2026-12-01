@@ -4,9 +4,9 @@
 
 # This script reads each participant's JATOS export, flattens the JSON metadata,
 # and reshapes the item-level trial responses into a participant-by-item dataframe.
-# The final output keeps the original participant/system information while adding
-# one column for each item response metric. It also cleans the data according to 
-# the study's inclusion criteria and creates a codebook for the cleaned dataset.
+# The outputs keep the original participant/system information while adding one
+# column for each item response metric. They include the existing cleaning and a
+# separate version with participant-specific slow RT outliers removed.
 
 ## Load necessary libraries
 library(dplyr)
@@ -463,7 +463,26 @@ pilot_wide$fluency_response[10] <- "student, sister, high-acheiver, perfectionis
 pilot_wide$fluency_response[8] <- "student, mentally ill, good financial standing, taken, employed, good family"
 pilot_wide$fluency_response[5] <- "like movies, jack of all trades, master of nothing, lack discipline, funny, "
 
-### 12. Create a codebook for the cleaned data
+### 12. Create a version with participant-specific slow RT outliers removed
+# Calculate each participant's mean and SD across the main-item RTs retained above.
+participant_mean_rt <- rowMeans(pilot_wide[main_rt_columns], na.rm = TRUE)
+participant_sd_rt <- apply(pilot_wide[main_rt_columns], 1, sd, na.rm = TRUE)
+pilot_wide_3sd <- pilot_wide
+
+for (item in main_item_names) {
+  rt_column <- paste0(item, "_rt")
+  outlier_trials <- !is.na(pilot_wide_3sd[[rt_column]]) &
+    is.finite(participant_mean_rt) &
+    is.finite(participant_sd_rt) &
+    pilot_wide_3sd[[rt_column]] > participant_mean_rt + 3 * participant_sd_rt
+
+  for (suffix in c("_rt", "_response_key", "_response_value")) {
+    column <- paste0(item, suffix)
+    pilot_wide_3sd[[column]][outlier_trials] <- NA
+  }
+}
+
+### 13. Create a codebook for the cleaned data
 codebook <- data.frame(
   variable = names(pilot_wide),
   description = vapply(names(pilot_wide), function(v) {
@@ -528,7 +547,8 @@ codebook <- data.frame(
   stringsAsFactors = FALSE
 )
 
-### 13. Save the cleaned dataset, codebook, and cleaning summaries to CSV files
+### 14. Save both cleaned datasets and the codebook to CSV files
 write.csv(pilot_wide, "cleaned_pilot_data.csv", row.names = FALSE)
+write.csv(pilot_wide_3sd, "cleaned_pilot_data_3sd.csv", row.names = FALSE)
 write.csv(codebook, "cleaned_pilot_data_codebook.csv", row.names = FALSE)
 # End of script
