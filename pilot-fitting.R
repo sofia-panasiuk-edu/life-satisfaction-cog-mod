@@ -25,7 +25,7 @@ library(bayesplot)
 #### Setting up paths and directories #####
 
   data_path <- "cleaned_pilot_data.csv" # path to data file with responses and RTs
-  stan_path <- "SA_Kang_etal_joint.stan" # path to Stan model file
+  stan_path <- "SA_model.stan" # path to Stan model file (adapted from Kang et al., 2023)
   output_dir <- "single-accumulator-fits" # output directory for saving results
   cmdstan_output_dir <- file.path(output_dir, "cmdstan") # output directory for CmdStan intermediate files
   if (!dir.exists(cmdstan_output_dir) &&
