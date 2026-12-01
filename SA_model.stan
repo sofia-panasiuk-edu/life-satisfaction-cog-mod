@@ -104,7 +104,7 @@ parameters {
   vector[I - 1] log_a_free; // log item time-pressure (inverse of item discrimination)
   vector[I] b; // item strength parameter
   
-  real<lower = 0, upper = 4> sc; // boundary scaling parameter
+  real<lower = 0, upper = 10> sc; // boundary scaling parameter
   
   vector<lower = 0, upper = 1>[P] t0_rel; // participant-specific fraction of minRT at mean word length
   real beta_t0_word_length; // word-length slope on the logit scale
@@ -189,19 +189,18 @@ transformed parameters {
   }
 }
 
-// Priors and joint response/reaction-time likelihood
+// Prior distributions
 model {
-  sc ~ uniform(0, 4);
-  log_a_free ~ normal(0, 1);
-  b ~ normal(0, 2);
-  tau ~ normal(0, 1); 
+  sc ~ uniform(0, 10);
+  tau ~ uniform(-5, 5); 
+  omega_sd ~ normal(0, 1);
   L_R_participant ~ lkj_corr_cholesky(1);
 
-  // New priors for condition means, participant deviations, and those based on pilot data
-  theta_condition ~ normal(0, 5);
-  log_gamma_condition ~ normal(0, 1);
+  theta_condition ~ std_normal();
+  log_gamma_condition ~ std_normal();
+  log_a_free ~ normal(0, 0.5);
+  b ~ normal(0, 1);
   to_vector(z_participant) ~ std_normal();
-  omega_sd ~ normal(0, 0.5);
 
   // Participant-specific non-decision time baselines and shared word-length effect.
   t0_rel ~ uniform(0, 1); // constrains non-decision time to be a fraction of minRT
