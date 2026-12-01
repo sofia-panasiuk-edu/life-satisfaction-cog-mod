@@ -5,8 +5,9 @@
 # This script reads each participant's JATOS export, flattens the JSON metadata,
 # and reshapes the item-level trial responses into a participant-by-item dataframe.
 # The outputs keep the original participant/system information while adding one
-# column for each item response metric. They include the existing cleaning and a
-# separate version with participant-specific slow RT outliers removed.
+# column for each item response metric. They include the existing cleaning, a
+# separate version with participant-specific slow RT outliers removed, and an
+# anonymized version without open-text response or language/ethnicity details.
 
 ## Load necessary libraries
 library(dplyr)
@@ -547,8 +548,13 @@ codebook <- data.frame(
   stringsAsFactors = FALSE
 )
 
-### 14. Save both cleaned datasets and the codebook to CSV files
+### 14. Save cleaned datasets and the codebook to CSV files
+pilot_wide_anon <- pilot_wide %>%
+  select(-writing_response, -fluency_response, -ethnicity_other,
+         -first_language_other, -home_language_other)
+
 write.csv(pilot_wide, "cleaned_pilot_data.csv", row.names = FALSE)
 write.csv(pilot_wide_3sd, "cleaned_pilot_data_3sd.csv", row.names = FALSE)
+write.csv(pilot_wide_anon, "cleaned_anon_pilot_data.csv", row.names = FALSE)
 write.csv(codebook, "cleaned_pilot_data_codebook.csv", row.names = FALSE)
 # End of script
