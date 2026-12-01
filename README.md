@@ -20,8 +20,10 @@ These data are used in all subsequent main and sensitivity analyses.
     
 ## 2. Bayesian hierarchical joint model of ordinal responses and reaction times
    
+SA_model.stan --> Stan implementation of a Bayesian hierarchical joint ordinal-response and reaction-time model, adapted from the single-accumulator model of Kang et al. (2023), for pilot-data fitting.
 
+SA_model --> compiled CmdStan executable generated from SA_Kang_etal_joint.stan, used to run model fitting.
 
 ## 3. Prior Predictive Checks + Model Fitting 
    
-
+pilot-fitting.R --> Prepares the pilot data for Stan, runs prior-predictive checks, fits the joint single-accumulator Stan model with CmdStan, and produces diagnostics and posterior summaries to use as priors for full analysis. 
