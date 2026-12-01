@@ -10,11 +10,12 @@ Github: https://github.com/sofia-panasiuk-edu/life-satisfaction-cog-mod
 
 Codebook (Pilot): cleaned_pilot_data_codebook.csv
 
-data-cleaning.R --> used to clean raw data from SONA online experiment 
+data-cleaning.R --> used to clean raw data from SONA online experiment
   
     Generates 
     "cleaned_pilot_data.csv" containing cleaned data with only fast outliers removed 
     "cleaned_pilot_data_3sd.csv" containing cleaned data with both fast and slow outliers removed (sensitivity analysis)
+    "cleaned_anon_pilot_data.csv" contains cleaned and anonymized data with only fast outliers removed
        
 These data are used in all subsequent main and sensitivity analyses. 
     
