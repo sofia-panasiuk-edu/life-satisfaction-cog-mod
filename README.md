@@ -26,4 +26,4 @@ SA_model --> compiled CmdStan executable generated from SA_Kang_etal_joint.stan,
 
 ## 3. Prior Predictive Checks + Model Fitting 
    
-pilot-fitting.R --> Prepares the pilot data for Stan, runs prior-predictive checks, fits the joint single-accumulator Stan model with CmdStan, and produces diagnostics and posterior summaries to use as priors for full analysis. 
+pilot-fitting.R --> Prepares the pilot data for Stan, runs prior-predictive checks, fits the joint single-accumulator Stan model with CmdStan, and produces diagnostics and posterior summaries to use as priors for parameter recovery and full analysis. 
