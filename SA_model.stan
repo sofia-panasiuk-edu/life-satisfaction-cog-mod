@@ -1,3 +1,5 @@
+// Adapted from the Single Accumulator Model (from Kang et at. 2023)
+
 // Helper functions for the response and reaction-time likelihoods
 functions {
   // Function #1: Inverse gaussian PDF, using the same intermediate terms as SA_Kang.stan.
