@@ -1,0 +1,385 @@
+body {
+  margin: 0;
+  background: #ffffff;
+  color: #1d1b16;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+#jspsych-target {
+  max-width: none;
+  margin: 0 auto;
+}
+
+.jspsych-content {
+  max-width: none;
+  line-height: 1.55;
+  width: 100%;
+  text-align: center;
+}
+
+.experiment-shell {
+  min-height: 10vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 48px;
+  background: #ffffff;
+}
+
+.card {
+  width: min(860px, calc(100vw - 96px));
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+  backdrop-filter: none;
+  text-align: center;
+}
+
+.stimulus-card {
+  text-align: center;
+}
+
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #6f5f4d;
+  margin-bottom: 12px;
+}
+
+.title {
+  font-size: 2.1rem;
+  line-height: 1.1;
+  margin: 0 0 18px 0;
+  text-align: center;
+}
+
+.body-copy {
+  font-size: 1.1rem;
+  margin: 0 0 18px 0;
+  text-align: center;
+}
+
+.trial-panel {
+  padding: 0;
+}
+
+.prompt-statement {
+  font-size: 1.55rem;
+  line-height: 1.35;
+  font-weight: 600;
+  margin-bottom: 5px;
+  min-height: 75px;
+  text-align: center;
+}
+
+.stimulus-card .prompt-statement {
+  text-align: center;
+}
+
+.scale-wrap {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.scale-cell {
+  text-align: center;
+  border-radius: 0;
+  border: 1px solid rgba(31, 23, 13, 0.14);
+  background: transparent;
+  padding: 14px 12px 16px;
+}
+
+.scale-number {
+  display: block;
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.scale-label {
+  display: block;
+  font-size: 0.84rem;
+  margin-top: 6px;
+  color: #53483d;
+}
+
+.scale-hint {
+  margin-top: 5px;
+  text-align: center;
+  color: #665848;
+  font-size: 0.95rem;
+}
+
+.confirmation-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 124px;
+  height: 124px;
+  border-radius: 0;
+  border: 1px solid rgba(31, 23, 13, 0.12);
+  background: transparent;
+  box-shadow: none;
+  font-size: 3rem;
+  font-weight: 700;
+}
+
+.center-stack {
+  min-height: 58vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.stimulus-card.center-stack {
+  text-align: center;
+}
+
+.survey-form {
+  text-align: left;
+}
+
+.compact-response-form {
+  margin-top: 0;
+}
+
+.compact-response-form label {
+  margin-top: 0;
+}
+
+.compact-response-form textarea {
+  min-height: 260px;
+}
+
+.timed-response-form {
+  width: min(56vw, 640px);
+  margin: 0 auto;
+}
+
+.timed-response-form textarea {
+  width: 100%;
+  display: block;
+}
+
+.checklist-form {
+  margin-top: 0;
+  margin-left: auto;
+  margin-right: auto;
+  width: min(80vw, 980px);
+}
+
+.checklist-intro {
+  max-width: 860px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.checklist-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.checklist-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  border: 1px solid rgba(31, 23, 13, 0.14);
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.82);
+  cursor: pointer;
+}
+
+.checklist-index {
+  flex: 0 0 auto;
+  width: 2.1rem;
+  font-weight: 700;
+  color: #6f5f4d;
+}
+
+.checklist-text {
+  flex: 1 1 auto;
+  text-align: left;
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+
+.checklist-row input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.2rem;
+  accent-color: #4f4337;
+}
+
+.demographics-form {
+  margin-top: 0;
+  margin-left: auto;
+  margin-right: auto;
+  width: min(72vw, 700px);
+}
+
+.survey-question-number {
+  display: block;
+  margin: 5px 0 6px;
+  font-weight: 700;
+}
+
+.survey-form label {
+  display: block;
+  margin: 5px 0 6px;
+  font-weight: 700;
+}
+
+.survey-form input[type="text"],
+.survey-form input[type="number"],
+.survey-form select,
+.survey-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid rgba(31, 23, 13, 0.22);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font: inherit;
+  background: rgba(255, 255, 255, 0.95);
+}
+
+.survey-form .inline-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 8px 0 16px;
+}
+
+.survey-form .inline-group label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 500;
+}
+
+.survey-form .inline-group .inline-open-text {
+  flex-wrap: wrap;
+}
+
+.survey-form .inline-group .inline-open-text input[type="text"] {
+  width: min(260px, 38vw);
+  padding: 6px 8px;
+}
+
+.survey-form .domain-importance-options {
+  width: min(100%, 760px);
+  margin-left: auto;
+  margin-right: auto;
+  flex-direction: row;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.domain-importance-options label {
+  flex: 1 1 0;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.domain-importance-form {
+  width: min(86vw, 760px);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.survey-form .section-note {
+  margin: 14px 0 8px;
+  color: #5e5143;
+}
+
+.word-counter {
+  text-align: left;
+  margin-top: 10px;
+  font-size: 0.95rem;
+  color: #5e5143;
+}
+
+#jspsych-survey-html-form-preamble,
+#jspsych-survey-text-preamble {
+  margin-bottom: 4px;
+}
+
+#jspsych-survey-html-form {
+  margin-top: 0;
+}
+
+#jspsych-survey-html-form-next,
+#jspsych-survey-text-next {
+  margin-top: 8px;
+}
+
+.jspsych-survey-html-form input,
+.jspsych-survey-html-form textarea,
+.jspsych-survey-text textarea {
+  margin-top: 0;
+}
+
+#jspsych-survey-html-form-preamble .card,
+.jspsych-survey-text-preamble .card {
+  margin-bottom: 0;
+}
+
+.debrief {
+  font-size: 1.1rem;
+}
+
+.info-letter {
+  max-width: 860px;
+  margin: 0 auto;
+  text-align: left;
+  font-size: 1.02rem;
+  line-height: 1.58;
+}
+
+.info-letter p {
+  text-align: left;
+  margin-bottom: 14px;
+}
+
+.section-heading {
+  text-align: left;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  margin: 22px 0 12px;
+}
+
+.debrief-form {
+  width: min(86vw, 920px);
+  margin: 22px auto 0;
+}
+
+.debrief-question {
+  margin-bottom: 16px;
+}
+
+.debrief-question label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.debrief-question textarea {
+  width: 100%;
+  min-height: 72px;
+  box-sizing: border-box;
+}
