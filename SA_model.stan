@@ -89,9 +89,8 @@ data {
   array[N] int<lower = 1, upper = I> item; // item index 
   array[N] int<lower = 1, upper = 5> resp; // the number of response options (5)
   array[N] real<lower = 0> rt; // reaction time in seconds
-  vector[N] word_length; // standardized item word count for each observation
   vector[P] minRT; // participant-specific minimum RTs (upper bound for non-decision time parameters)
-  int a_constraint; // an index for an item to put a constraint on a_i
+  int<lower = 1, upper = I> a_constraint; // an index for an item to put a constraint on a_i
 }
 
 // Parameters estimated by Stan
@@ -99,50 +98,44 @@ parameters {
   vector[2] theta_condition; // population drift parameter by condition
   vector[2] log_gamma_condition; // population log threshold parameter by condition
   
-  // Four correlated participant effects/deviations: theta and log_gamma in both conditions.
+  // Four correlated participant effects: theta in both conditions, then log_gamma in both.
   matrix[P, 4] z_participant; // non-centered participant deviations
-  vector<lower = 0>[4] omega_sd; // estimating the size of deviations across conditions and parameters
+  vector<lower = 0>[4] omega_sd; // SDs ordered as theta conditions 1-2, then log_gamma conditions 1-2
   cholesky_factor_corr[4] L_R_participant; // correlations among participant deviations
   
   vector[I - 1] log_a_free; // log item time-pressure (inverse of item discrimination)
   vector[I] b; // item strength parameter
   
   real<lower = 0> sc; // boundary scaling parameters
-  
-  vector<lower = 0, upper = 1>[P] t0_rel; // // participant-specific baseline non-decision time as a fraction of minRT, at mean word length
-  real beta_t0_word_length; // word-length slope on the logit scale
-
+  vector<lower = 0, upper = 1>[P] t0_rel; // // participant-specific baseline non-decision time as a fraction of minRT
   ordered[4] tau; // cutpoints for the five response categories
 }
 
 // Parameters derived from the estimates above
 transformed parameters {
-  vector[I] a; // item discrimination
+  // Participant level deviations
   matrix[P, 2] theta_participant; // participant drift parameters by condition
   matrix[P, 2] log_gamma_participant; // participant log-gamma parameters by condition
   matrix[P, 2] gamma_participant; // participant gamma parameters by condition
+  // Condition level parameters
   vector[2] gamma_condition; // population gamma (exponentiated)
-  vector[2] omega_sq; // log-gamma variance, then theta variance
-  vector[4] sigma_participant; // participant SDs
-  vector[P] t0_at_mean_word_length; // participant-specific non-decision times at mean word length
+  vector[4] omega_sq; // variances ordered as theta conditions 1-2, then log_gamma conditions 1-2
+  // Particant x condition value for each observation
   vector[N] theta; // drift parameter selected for each observation
   vector[N] gamma; // gamma parameter selected for each observation
+  // Other parameters
+  vector[I] a; // item discrimination
   vector[N] alpha; // decision boundary before scaling
   vector[N] bdd; // scaled decision boundary
   vector[N] nu; // signed response drift
   vector[N] nu_abs; // positive drift used in the RT likelihood
   vector[N] t0_trial; // non-decision time for each observation
-
-  for (c in 1:2) {
-    omega_sq[c] = square(omega_sd[c]);
-  }
-  sigma_participant[1:2] = rep_vector(omega_sd[2], 2);
-  sigma_participant[3:4] = rep_vector(omega_sd[1], 2);
+  omega_sq = square(omega_sd); // making each sd into a variance 
 
   // Add correlated participant deviations to condition-level parameters.
   for (p in 1:P) {
     vector[4] participant_effect =
-      diag_pre_multiply(sigma_participant, L_R_participant)
+      diag_pre_multiply(omega_sd, L_R_participant)
       * z_participant[p]';
     for (c in 1:2) {
       // The first two deviations apply to theta; the next two to log_gamma.
@@ -160,10 +153,7 @@ transformed parameters {
     gamma_condition[c] = exp(log_gamma_condition[c]);
   }
 
-  // Calculate t0 at mean word length as a fraction of min RT
-  t0_at_mean_word_length = minRT .* t0_rel;
-
-  // Exponentiate free item parameters and fix the selected item's a to 1.
+  // Exponentiate free item parameters and fix the selected item's a to 1 for identifiability. 
   if (a_constraint == 1) {
     a[1] = 1;
     a[2:I] = exp(log_a_free);
@@ -185,10 +175,7 @@ transformed parameters {
     bdd[n] = sc * alpha[n];
     nu[n] = theta[n] - b[item[n]];
     nu_abs[n] = abs(nu[n]); // drift rate for the Wiener process
-    t0_trial[n] = minRT[participant[n]] * inv_logit(
-      logit(t0_rel[participant[n]]) +
-        beta_t0_word_length * word_length[n]
-    );
+    t0_trial[n] = minRT[participant[n]] * t0_rel[participant[n]];
   }
 }
 
@@ -205,9 +192,7 @@ model {
   b ~ normal(0, 1);
   to_vector(z_participant) ~ std_normal();
 
-  // Participant-specific non-decision time baselines and shared word-length effect.
   t0_rel ~ uniform(0, 1); // constrains non-decision time to be a fraction of minRT
-  beta_t0_word_length ~ normal(0, 1);
 
   // Likelihood
   resp ~ SA_resp(alpha, nu, tau);
