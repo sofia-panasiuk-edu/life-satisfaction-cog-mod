@@ -1,11 +1,13 @@
 // Adapted from the Single Accumulator Model (from Kang et at. 2023)
 
 // Helper functions for the response and reaction-time likelihoods
+
 functions {
-  // Function #1: Inverse gaussian PDF, using the same intermediate terms as SA_Kang.stan.
-    // dt = decision time, alpha = decision boundary, drift = drift rate
+  // Function #1: Inverse-Gaussian probability density function (PDF) first passage time density 
+  // for the single-boundary Wiener process in the Kang et al (2023) single-accumulator model.
+  // dt = decision time, alpha = decision boundary, drift = drift rate
   real invgauss_pd(real dt, real alpha, real drift) {
-    real mu;
+    real mu; 
     real lambda; 
     real term1; 
     real term2; 
@@ -14,7 +16,7 @@ functions {
     
     mu     = alpha / drift;
     lambda = alpha^2;
-    term1 = sqrt(lambda / (2 * pi() * dt^3));
+    term1 = sqrt(lambda / (2 * pi() * dt^3)); // note the sigma drops from (1) because within-trial noise is set to 1
     term2 = lambda * (dt - mu)^2;
     term3 = 2 * mu^2 * dt;
     
@@ -24,7 +26,7 @@ functions {
 
   // Function #2: SA_Kang.stan also defines an inverse-Gaussian CDF; not included here because it wasn't used. 
 
-  // Function #3: Log-likelihood of ordinal responses from the accumulator model.
+  // Function #3: Log-likelihood of ordinal responses from the accumulator model (latent response formulation)
     //  resp: a vector of responses (response categories 1-5)
     //  vector alpha: loading of the continuous latent responses, assumed to be equal to unscaled boundaries
     //  vector nu: drift rate 
@@ -88,27 +90,26 @@ data {
   array[N] int<lower = 1, upper = 5> resp; // the number of response options (5)
   array[N] real<lower = 0> rt; // reaction time in seconds
   vector[N] word_length; // standardized item word count for each observation
-  vector<lower = 0>[P] minRT; // participant-specific minimum RTs
-  int<lower = 1, upper = I> a_constraint; // reference item whose discrimination is fixed to 1 for scale identification
+  vector[P] minRT; // participant-specific minimum RTs (upper bound for non-decision time parameters)
+  int a_constraint; // an index for an item to put a constraint on a_i
 }
 
 // Parameters estimated by Stan
 parameters {
-  // theta (drift) and log_gamma (threshold) are estimated on the condition level
   vector[2] theta_condition; // population drift parameter by condition
-  vector[2] log_gamma_condition; // population log-gamma parameter by condition
+  vector[2] log_gamma_condition; // population log threshold parameter by condition
   
   // Four correlated participant effects/deviations: theta and log_gamma in both conditions.
   matrix[P, 4] z_participant; // non-centered participant deviations
-  vector<lower = 0>[2] omega_sd; // log-gamma SD, then theta SD
+  vector<lower = 0>[4] omega_sd; // estimating the size of deviations across conditions and parameters
   cholesky_factor_corr[4] L_R_participant; // correlations among participant deviations
   
   vector[I - 1] log_a_free; // log item time-pressure (inverse of item discrimination)
   vector[I] b; // item strength parameter
   
-  real<lower = 0, upper = 10> sc; // boundary scaling parameter
+  real<lower = 0> sc; // boundary scaling parameters
   
-  vector<lower = 0, upper = 1>[P] t0_rel; // participant-specific fraction of minRT at mean word length
+  vector<lower = 0, upper = 1>[P] t0_rel; // // participant-specific baseline non-decision time as a fraction of minRT, at mean word length
   real beta_t0_word_length; // word-length slope on the logit scale
 
   ordered[4] tau; // cutpoints for the five response categories
