@@ -89,7 +89,7 @@ data {
   array[N] int<lower = 1, upper = I> item; // item index 
   array[N] int<lower = 1, upper = 5> resp; // the number of response options (5)
   array[N] real<lower = 0> rt; // reaction time in seconds
-  vector[P] minRT; // participant-specific minimum RTs (upper bound for non-decision time parameters)
+  vector<lower = 0>[P] minRT; // participant-specific minimum RTs (upper bound for non-decision time parameters)
   int<lower = 1, upper = I> a_constraint; // an index for an item to put a constraint on a_i
 }
 
@@ -129,8 +129,10 @@ transformed parameters {
   vector[N] bdd; // scaled decision boundary
   vector[N] nu; // signed response drift
   vector[N] nu_abs; // positive drift used in the RT likelihood
-  vector[N] t0_trial; // non-decision time for each observation
+  vector[P] t0; // participant-specific non-decision time
+  vector[N] tp; // non-decision time selected for each observation
   omega_sq = square(omega_sd); // making each sd into a variance 
+  t0 = minRT .* t0_rel;
 
   // Add correlated participant deviations to condition-level parameters.
   for (p in 1:P) {
@@ -169,13 +171,13 @@ transformed parameters {
 
   // Select participant- and condition-specific values for each observation.
   for (n in 1:N) {
+    tp[n] = t0[participant[n]];
     theta[n] = theta_participant[participant[n], condition[n]];
     gamma[n] = gamma_participant[participant[n], condition[n]];
     alpha[n] = gamma[n] / a[item[n]];
     bdd[n] = sc * alpha[n];
     nu[n] = theta[n] - b[item[n]];
     nu_abs[n] = abs(nu[n]); // drift rate for the Wiener process
-    t0_trial[n] = minRT[participant[n]] * t0_rel[participant[n]];
   }
 }
 
@@ -188,15 +190,14 @@ model {
 
   theta_condition ~ std_normal();
   log_gamma_condition ~ std_normal();
-  log_a_free ~ normal(0, 0.5);
-  b ~ normal(0, 1);
-  to_vector(z_participant) ~ std_normal();
-
+  log_a_free ~ normal(0, 5);
+  b ~ normal(0, 5);
+  to_vector(z_participant) ~ std_normal(); // all participants have a participant deviation
   t0_rel ~ uniform(0, 1); // constrains non-decision time to be a fraction of minRT
 
   // Likelihood
   resp ~ SA_resp(alpha, nu, tau);
-  rt ~ SA_rt(bdd, nu_abs, t0_trial);
+  rt ~ SA_rt(bdd, nu_abs, tp);
 }
 
 // Derived quantities saved with the posterior draws
@@ -206,5 +207,5 @@ generated quantities {
     multiply_lower_tri_self_transpose(L_R_participant);
   // Deviance from the joint response and reaction-time log-likelihoods.
   dev = -2 * SA_resp_lpmf(resp | alpha, nu, tau) -
-    2 * SA_rt_lpdf(rt | bdd, nu_abs, t0_trial);
+    2 * SA_rt_lpdf(rt | bdd, nu_abs, tp);
 }
