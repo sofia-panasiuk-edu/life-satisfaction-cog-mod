@@ -24,7 +24,7 @@ library(bayesplot)
 
 #### Setting up paths and directories #####
 
-  data_path <- "cleaned_pilot_data.csv" # path to data file with responses and RTs
+  data_path <- "cleaned_anon_pilot_data.csv" # path to data file with responses and RTs
   stan_path <- "SA_model.stan" # path to Stan model file (adapted from Kang et al., 2023)
   output_dir <- "single-accumulator-fits" # output directory for saving results
   cmdstan_output_dir <- file.path(output_dir, "cmdstan") # output directory for CmdStan intermediate files
@@ -55,46 +55,7 @@ library(bayesplot)
     ifelse(grepl("^SWLS", item), "general", "domain")
   }
 
-# Create a tibble with item names and their corresponding text descriptions
-# to calculate word length for use as a model covariate.
-  item_text <- tibble(
-    item = c(
-      "SWLS1_OVERALL", "SWLS1_RIGHT_NOW", "SWLS2_OVERALL", "SWLS2_RIGHT_NOW",
-      "SWLS3_OVERALL", "SWLS3_RIGHT_NOW", "SWLS4_OVERALL", "SWLS4_THIS_YEAR",
-      "SWLS5_OVERALL", "SWLS5_THIS_YEAR", "MSLSS19", "MSLSS7", "CSLSS20",
-      "CSLSS23", "CSLSS5", "CSLSS48", "CSLSS55", "CSLSS72", "MSLSS40",
-      "CSLSS86N", "CSLSS81N", "LISAT7", "LISAT6", "LISAT5"
-    ),
-    text = c(
-      "In most ways, my life is close to my ideal",
-      "In most ways, my life right now is close to my ideal",
-      "The conditions of my life are excellent",
-      "The conditions of my life right now are excellent",
-      "I am satisfied with my life",
-      "I am satisfied with my life right now",
-      "So far, I have gotten the important things I want in life",
-      "So far this year, I have gotten the important things I want in life",
-      "If I could live my life over, I would change almost nothing",
-      "If I could live this year over, I would change almost nothing",
-      "My family gets along well together",
-      "I like spending time with my family",
-      "My friends make my student life more bearable",
-      "My friends at school genuinely care about me",
-      "My professors are considerate of my circumstances",
-      "The quality of education I receive corresponds to the tuition I pay",
-      "I make those around me proud by achieving high grades",
-      "My efforts pay off whenever I get good grades",
-      "I like where I live",
-      "I rarely find time for other things because of my coursework",
-      "I feel guilty resting because of my academic responsibilities",
-      "I feel satisfied with my romantic or dating life",
-      "I feel satisfied with my sexual life",
-      "I feel satisfied with my financial situation"
-    )
-  ) %>%
-    mutate(word_length = lengths(regmatches(text, gregexpr("\\S+", text))))
-
-  # Prepares for re-shaping the data from wide to long format
+# Prepare to reshape the data from wide to long format.
 
   response_columns <- grep(
     "_response_value$",
@@ -124,22 +85,7 @@ library(bayesplot)
       !grepl("^practice", item), # filter out practice items
       !is.na(resp), # filter out rows with missing responses due to item being non-applicable (N = 81)
       !is.na(rt), # filter out rows with missing RTs due to item being non-applicable (N = 81)
-    ) %>%
-    left_join(
-      item_text %>% select(item, word_length),
-      by = "item"
     )
-
-# Standardize word length for use as a model covariate
-
-  item_word_lengths <- pilot_long %>% distinct(item, word_length)
-  word_length_mean <- mean(item_word_lengths$word_length)
-  word_length_sd <- sd(item_word_lengths$word_length)
-  if (!is.finite(word_length_sd) || word_length_sd == 0) {
-    stop("Word length must vary across items to use it as a covariate.", call. = FALSE)
-  }
-  pilot_long <- pilot_long %>%
-    mutate(word_length_z = (word_length - word_length_mean) / word_length_sd)
 
 # Function to prepare long-format data for Stan model
 
@@ -166,7 +112,6 @@ library(bayesplot)
       participant = participant_index,
       resp = indexed$resp,
       rt = indexed$rt,
-      word_length = indexed$word_length_z,
       minRT = min_rt_by_participant,
       a_constraint = length(items)
     )
@@ -183,8 +128,9 @@ library(bayesplot)
   run_prior_predictive_check <- TRUE # set to FALSE to skip prior-predictive checks
   prior_predictive_draws <- 200L # 200 data sets to simulate from the prior distributions
 
+  # Helper functions for prior-predictive checks
   if (run_prior_predictive_check) {
-    # Keep these draws synchronized with the priors in SA_Kang_etal_joint.stan.
+    # Keep these draws synchronized with the priors in SA_model.stan.
     draw_lkj_cholesky <- function(K, eta) {
       L <- diag(K)
       for (i in 2:K) {
@@ -245,16 +191,11 @@ library(bayesplot)
 
       theta_condition <- rnorm(2, 0, 1)
       log_gamma_condition <- rnorm(2, 0, 1)
-      omega_sd <- abs(rnorm(2, mean = 0, sd = 1))
-      sigma_participant <- c(
-        rep(omega_sd[2], 2),
-        rep(omega_sd[1], 2)
-      )
+      omega_sd <- abs(rnorm(4, mean = 0, sd = 1))
       L_R_participant <- draw_lkj_cholesky(4, eta = 1)
       z_participant <- matrix(rnorm(P * 4), nrow = P, ncol = 4)
       participant_effect <- z_participant %*%
-        t(L_R_participant) %*%
-        diag(sigma_participant)
+        t(L_R_participant) %*% diag(omega_sd)
 
       theta_participant <- sweep(
         participant_effect[, 1:2, drop = FALSE],
@@ -272,12 +213,11 @@ library(bayesplot)
 
       a <- numeric(I)
       a[I] <- 1
-      a[seq_len(I - 1L)] <- exp(rnorm(I - 1L, 0, 0.5))
-      b <- rnorm(I, 0, 1)
+      a[seq_len(I - 1L)] <- exp(rnorm(I - 1L, 0, 5))
+      b <- rnorm(I, 0, 5)
       sc <- runif(1, 0, 10)
       tau <- sort(runif(4, -5, 5))
       t0_rel <- runif(P, 0, 1)
-      beta_t0_word_length <- rnorm(1, 0, 1)
 
       theta <- theta_participant[cbind(data$participant, data$condition)]
       gamma <- gamma_participant[cbind(data$participant, data$condition)]
@@ -306,10 +246,7 @@ library(bayesplot)
         function(cumulative, draw) draw > cumulative
       ))
 
-      t0_trial <- data$minRT[data$participant] * plogis(
-        qlogis(t0_rel[data$participant]) +
-          beta_t0_word_length * data$word_length
-      )
+      t0_trial <- data$minRT[data$participant] * t0_rel[data$participant]
       boundary <- sc * alpha
       drift <- abs(nu)
       decision_time <- draw_inverse_gaussian(
@@ -328,6 +265,7 @@ library(bayesplot)
       )
     }
 
+    # Simulate prior-predictive datasets (set seed for reproducibilitity)
     set.seed(20261130)
     prior_predictive <- bind_rows(lapply(
       seq_len(prior_predictive_draws),
@@ -335,158 +273,143 @@ library(bayesplot)
       data = stan_data
     ))
 
-    quantile_finite <- function(x, probability) {
-      x <- x[is.finite(x)]
-      if (length(x) == 0) {
+    quantile_value <- function(x, probability, na.rm = FALSE) {
+      if (na.rm) {
+        x <- x[!is.na(x)]
+      }
+      if (length(x) == 0L) {
         return(NA_real_)
       }
-      unname(quantile(x, probability))
+      unname(quantile(x, probability, na.rm = na.rm))
     }
 
-    prior_rt_summary <- prior_predictive %>%
+    summarise_rt_distribution <- function(data) {
+      rt <- data$rt
+      centered_rt <- rt - mean(rt)
+      data.frame(
+        N = length(rt),
+        Mean = mean(rt),
+        Median = median(rt),
+        SD = sd(rt),
+        Skewness = mean(centered_rt^3) / mean(centered_rt^2)^(3 / 2),
+        `2.5%` = quantile_value(rt, 0.025),
+        `25%` = quantile_value(rt, 0.25),
+        `50%` = quantile_value(rt, 0.50),
+        `75%` = quantile_value(rt, 0.75),
+        `97.5%` = quantile_value(rt, 0.975),
+        check.names = FALSE
+      )
+    }
+
+    prior_rt_by_condition <- prior_predictive %>%
+      mutate(
+        condition = if_else(
+          as.character(condition) == "general",
+          "General",
+          "Domain"
+        )
+      ) %>%
       group_by(draw, condition) %>%
-      summarise(
-        q50 = quantile_finite(rt, 0.50),
-        q95 = quantile_finite(rt, 0.95),
-        q99 = quantile_finite(rt, 0.99),
-        p_over_10_seconds = mean(rt > 10),
-        p_over_20_seconds = mean(rt > 20),
-        p_nonfinite = mean(!is.finite(rt)),
-        .groups = "drop"
+      group_modify(~ summarise_rt_distribution(.x)) %>%
+      ungroup()
+    prior_rt_summary <- prior_rt_by_condition %>%
+      mutate(
+        condition = factor(
+          condition,
+          levels = c("Domain", "General")
+        )
       )
 
-    observed_rt_summary <- pilot_long %>%
+    observed_rt_by_condition <- pilot_long %>%
       mutate(
-        condition = factor(condition, levels = c("general", "domain"))
+        condition = if_else(
+          condition == "general",
+          "General",
+          "Domain"
+        )
       ) %>%
       group_by(condition) %>%
-      summarise(
-        q50 = quantile(rt, 0.50),
-        q95 = quantile(rt, 0.95),
-        q99 = quantile(rt, 0.99),
-        p_over_10_seconds = mean(rt > 10),
-        p_over_20_seconds = mean(rt > 20),
-        p_nonfinite = 0,
-        .groups = "drop"
+      group_modify(~ summarise_rt_distribution(.x)) %>%
+      ungroup()
+    observed_rt_summary <- observed_rt_by_condition %>%
+      mutate(
+        condition = factor(
+          condition,
+          levels = c("Domain", "General")
+        )
       )
 
+    rt_check_columns <- c(
+      "N", "Mean", "Median", "SD", "Skewness",
+      "2.5%", "25%", "50%", "75%", "97.5%"
+    )
+    rt_descriptive_columns <- c(
+      "Mean", "Median", "SD", "Skewness",
+      "2.5%", "25%", "50%", "75%", "97.5%"
+    )
     prior_rt_check <- prior_rt_summary %>%
-      group_by(condition) %>%
-      summarise(
-        across(
-          c(q50, q95, q99, p_over_10_seconds, p_over_20_seconds, p_nonfinite),
-          list(
-            p10 = ~ quantile(.x, 0.10, na.rm = TRUE),
-            median = ~ median(.x, na.rm = TRUE),
-            p90 = ~ quantile(.x, 0.90, na.rm = TRUE)
-          )
-        ),
-        .groups = "drop"
-      )
-
-    prior_joint_summary <- prior_predictive %>%
-      group_by(draw, condition) %>%
-      summarise(
-        neutral_response_rate = mean(response == 3L),
-        neutral_rt_under_10_proportion = if (any(response == 3L)) {
-          mean(rt[response == 3L] < 10)
-        } else {
-          NA_real_
-        },
-        neutral_rt_q90 = quantile_finite(rt[response == 3L], 0.90),
-        neutral_rt_q95 = quantile_finite(rt[response == 3L], 0.95),
-        .groups = "drop"
-      )
-
-    observed_joint_summary <- pilot_long %>%
-      mutate(
-        condition = factor(condition, levels = c("general", "domain"))
+      pivot_longer(
+        cols = all_of(rt_check_columns),
+        names_to = "statistic",
+        values_to = "estimate"
       ) %>%
-      group_by(condition) %>%
+      group_by(condition, statistic) %>%
       summarise(
-        neutral_response_rate = mean(resp == 3L),
-        neutral_rt_under_10_proportion = if (any(resp == 3L)) {
-          mean(rt[resp == 3L] < 10)
-        } else {
-          NA_real_
-        },
-        neutral_rt_q90 = quantile_finite(rt[resp == 3L], 0.90),
-        neutral_rt_q95 = quantile_finite(rt[resp == 3L], 0.95),
+        prior_p10 = quantile_value(estimate, 0.10, na.rm = TRUE),
+        prior_median = quantile_value(estimate, 0.50, na.rm = TRUE),
+        prior_p90 = quantile_value(estimate, 0.90, na.rm = TRUE),
         .groups = "drop"
-      )
-
-    prior_joint_check <- prior_joint_summary %>%
-      group_by(condition) %>%
-      summarise(
-        across(
-          c(
-            neutral_response_rate,
-            neutral_rt_under_10_proportion,
-            neutral_rt_q90,
-            neutral_rt_q95
+      ) %>%
+      left_join(
+        observed_rt_summary %>%
+          pivot_longer(
+            cols = all_of(rt_check_columns),
+            names_to = "statistic",
+            values_to = "observed"
           ),
-          list(
-            p10 = ~ quantile_finite(.x, 0.10),
-            median = ~ quantile_finite(.x, 0.50),
-            p90 = ~ quantile_finite(.x, 0.90)
-          )
-        ),
-        .groups = "drop"
-      ) %>%
-      left_join(observed_joint_summary, by = "condition")
+        by = c("condition", "statistic")
+      )
 
-    print(prior_rt_check)
-    print(observed_rt_summary)
-    print(prior_joint_check)
+    print(prior_rt_check) # prior-predictive checks for RT descriptives
+    print(observed_rt_summary) # observed pilot data
     write.csv(
       prior_rt_check,
       file.path(output_dir, "prior-predictive-rt-summary.csv"),
       row.names = FALSE
     )
-    write.csv(
-      prior_joint_check,
-      file.path(output_dir, "prior-predictive-joint-summary.csv"),
-      row.names = FALSE
-    )
-    write.csv(
-      prior_joint_summary,
-      file.path(output_dir, "prior-predictive-joint-draws.csv"),
-      row.names = FALSE
-    )
 
     prior_rt_plot_data <- prior_rt_summary %>%
-      select(draw, condition, q50, q95, q99) %>%
+      select(draw, condition, all_of(rt_descriptive_columns)) %>%
       pivot_longer(
-        cols = c(q50, q95, q99),
+        cols = all_of(rt_descriptive_columns),
         names_to = "statistic",
-        values_to = "seconds"
+        values_to = "estimate"
       )
     observed_rt_plot_data <- observed_rt_summary %>%
-      select(condition, q50, q95, q99) %>%
+      select(condition, all_of(rt_descriptive_columns)) %>%
       pivot_longer(
-        cols = c(q50, q95, q99),
+        cols = all_of(rt_descriptive_columns),
         names_to = "statistic",
-        values_to = "seconds"
+        values_to = "estimate"
       )
 
     prior_rt_plot <- ggplot(
       prior_rt_plot_data,
-      aes(x = condition, y = seconds)
+      aes(x = condition, y = estimate)
     ) +
       geom_boxplot(outlier.alpha = 0.15) +
       geom_point(
         data = observed_rt_plot_data,
-        aes(x = condition, y = seconds),
+        aes(x = condition, y = estimate),
         colour = "red",
         size = 2
       ) +
       facet_wrap(~ statistic, scales = "free_y") +
-      scale_y_log10() +
       labs(
-        title = "Prior-predictive reaction-time quantiles",
+        title = "Prior-predictive reaction-time descriptives",
         subtitle = "Red points show observed data; boxes show simulated datasets",
         x = "Condition",
-        y = "Reaction time (seconds)"
+        y = "Statistic value"
       ) +
       theme_minimal()
 
@@ -574,7 +497,7 @@ library(bayesplot)
     )
   }
 
-# Once the prior-predictive checks are satisfactory (are capable of representing macro patterns in the data), fit the model to the observed data. 
+# Once the prior-predictive checks are satisfactory (are capable of representing macro patterns in the pilot data), fit the model to the observed data.
 
   joint_fit <- model$sample( # running Stan's default MCMC algorithm
       data = stan_data,
@@ -616,10 +539,9 @@ t0_diagnostic_indices <- unique(round(seq(
 
 trace_plot_parameters <- c( # parameters to include in trace plots
   paste0("t0_rel[", t0_diagnostic_indices, "]"),
-  "beta_t0_word_length",
   "sc",
   paste0("tau[", 1:4, "]"),
-  paste0("omega_sq[", 1:2, "]")
+  paste0("omega_sd[", 1:4, "]")
 )
 
 trace_plot <- bayesplot::mcmc_trace( # trace plots for selected parameters
@@ -640,8 +562,7 @@ population_parameters <- c(
   "theta_condition", # drift rate per condition
   "gamma_condition", # threshold per condition
   "sc", # scaling parameter
-  "t0_at_mean_word_length", # non-decision time at mean word length
-  "beta_t0_word_length", # effect of word length on non-decision time
+  "t0", # participant-specific non-decision time
   "tau" # thresholds
 )
 
@@ -651,7 +572,7 @@ population_posterior_summaries <- joint_fit$summary(
 ) %>%
   mutate(
     condition = case_when(
-      grepl("^t0_at_mean_word_length", variable) ~ "Participant",
+      grepl("^t0\\[", variable) ~ "Participant",
       grepl("\\[(1)\\]", variable) ~ "General",
       grepl("\\[(2)\\]", variable) ~ "Domain",
       TRUE ~ "Shared"
@@ -675,7 +596,6 @@ write.csv(
 plot_parameters <- c(
   "theta_condition", # drift rate
   "gamma_condition", # treshold
-  "beta_t0_word_length", # effect of word length on non-decision time
   "tau[1]", # first threshold
   "tau[2]", # second threshold
   "tau[3]", # third threshold
@@ -691,7 +611,6 @@ posterior_draws <- as_draws_df(
   mutate(
     condition = case_when(
       grepl("^tau", parameter) ~ "shared",
-      grepl("^beta_t0_word_length$", parameter) ~ "shared",
       grepl("\\[1\\]", parameter) ~ "general",
       grepl("\\[2\\]", parameter) ~ "domain",
       TRUE ~ "shared"
@@ -723,7 +642,7 @@ ggsave(
 )
 
 participant_t0_summaries <- joint_fit$summary(
-  variables = "t0_at_mean_word_length"
+  variables = "t0"
 ) %>%
   mutate(
     participant = as.integer(sub(".*\\[(\\d+)\\]$", "\\1", variable))
@@ -742,7 +661,7 @@ participant_t0_plot <- ggplot(
     breaks = seq(1, nrow(participant_t0_summaries), by = 5)
   ) +
   labs(
-    title = "Participant non-decision times at mean word length",
+    title = "Participant non-decision times",
     x = "Non-decision time (seconds)",
     y = "Participant index"
   ) +
