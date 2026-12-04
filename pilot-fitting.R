@@ -343,10 +343,6 @@ library(bayesplot)
       "N", "Mean", "Median", "SD", "Skewness",
       "2.5%", "25%", "50%", "75%", "97.5%"
     )
-    rt_descriptive_columns <- c(
-      "Mean", "Median", "SD", "Skewness",
-      "2.5%", "25%", "50%", "75%", "97.5%"
-    )
     prior_rt_check <- prior_rt_summary %>%
       pivot_longer(
         cols = all_of(rt_check_columns),
@@ -378,38 +374,49 @@ library(bayesplot)
       row.names = FALSE
     )
 
-    prior_rt_plot_data <- prior_rt_summary %>%
-      select(draw, condition, all_of(rt_descriptive_columns)) %>%
-      pivot_longer(
-        cols = all_of(rt_descriptive_columns),
-        names_to = "statistic",
-        values_to = "estimate"
-      )
-    observed_rt_plot_data <- observed_rt_summary %>%
-      select(condition, all_of(rt_descriptive_columns)) %>%
-      pivot_longer(
-        cols = all_of(rt_descriptive_columns),
-        names_to = "statistic",
-        values_to = "estimate"
+    prior_rt_density_data <- bind_rows(
+      prior_predictive %>%
+        transmute(
+          condition = if_else(
+            as.character(condition) == "general",
+            "General",
+            "Domain"
+          ),
+          rt,
+          source = "Prior predictive"
+        ),
+      pilot_long %>%
+        transmute(
+          condition = if_else(condition == "general", "General", "Domain"),
+          rt,
+          source = "Observed"
+        )
+    ) %>%
+      mutate(
+        log_rt = log(rt),
+        condition = factor(condition, levels = c("Domain", "General")),
+        source = factor(source, levels = c("Prior predictive", "Observed"))
       )
 
     prior_rt_plot <- ggplot(
-      prior_rt_plot_data,
-      aes(x = condition, y = estimate)
+      prior_rt_density_data,
+      aes(x = log_rt, colour = source, fill = source)
     ) +
-      geom_boxplot(outlier.alpha = 0.15) +
-      geom_point(
-        data = observed_rt_plot_data,
-        aes(x = condition, y = estimate),
-        colour = "red",
-        size = 2
+      geom_density(alpha = 0.15, linewidth = 0.8) +
+      scale_colour_manual(
+        values = c("Prior predictive" = "#0072B2", "Observed" = "#D55E00")
       ) +
-      facet_wrap(~ statistic, scales = "free_y") +
+      scale_fill_manual(
+        values = c("Prior predictive" = "#0072B2", "Observed" = "#D55E00")
+      ) +
+      facet_wrap(~ condition, scales = "free_y") +
       labs(
-        title = "Prior-predictive reaction-time descriptives",
-        subtitle = "Red points show observed data; boxes show simulated datasets",
-        x = "Condition",
-        y = "Statistic value"
+        title = "Prior-predictive and observed reaction-time distributions",
+        subtitle = "Prior-predictive RTs pooled across simulated datasets",
+        x = "Log RT (seconds)",
+        y = "Density",
+        colour = NULL,
+        fill = NULL
       ) +
       theme_minimal()
 
