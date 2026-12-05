@@ -184,7 +184,7 @@ library(bayesplot)
       draws
     }
 
-    simulate_prior_dataset <- function(draw_id, data) {
+    draw_prior_parameters <- function(draw_id, data) {
       P <- data$P
       I <- data$I
       N <- data$N
@@ -213,8 +213,8 @@ library(bayesplot)
 
       a <- numeric(I)
       a[I] <- 1
-      a[seq_len(I - 1L)] <- exp(rnorm(I - 1L, 0, 5))
-      b <- rnorm(I, 0, 5)
+      a[seq_len(I - 1L)] <- exp(rnorm(I - 1L, 0, 0.5))
+      b <- rnorm(I, 0, 1)
       sc <- runif(1, 0, 10)
       tau <- sort(runif(4, -5, 5))
       t0_rel <- runif(P, 0, 1)
@@ -224,10 +224,57 @@ library(bayesplot)
       alpha <- gamma / a[data$item]
       nu <- theta - b[data$item]
       eta <- alpha * nu
+      bdd <- sc * alpha
+      nu_abs <- abs(nu)
+      t0_trial <- data$minRT[data$participant] * t0_rel[data$participant]
 
+      list(
+        draw = draw_id,
+        tau = tau,
+        eta = eta,
+        bdd = bdd,
+        nu_abs = nu_abs,
+        t0_trial = t0_trial,
+        parameter_values = bind_rows(
+          data.frame(
+            draw = draw_id,
+            parameter = "a_i",
+            index = seq_len(I),
+            value = a
+          ),
+          data.frame(
+            draw = draw_id,
+            parameter = "alpha_n",
+            index = seq_len(N),
+            value = alpha
+          ),
+          data.frame(
+            draw = draw_id,
+            parameter = "bdd_n",
+            index = seq_len(N),
+            value = bdd
+          ),
+          data.frame(
+            draw = draw_id,
+            parameter = "nu_n",
+            index = seq_len(N),
+            value = nu
+          ),
+          data.frame(
+            draw = draw_id,
+            parameter = "|nu_n|",
+            index = seq_len(N),
+            value = nu_abs
+          )
+        )
+      )
+    }
+
+    simulate_prior_dataset <- function(prior_parameters, data) {
+      N <- data$N
       cumulative_prob <- vapply(
-        tau,
-        function(cutpoint) pnorm(cutpoint - eta),
+        prior_parameters$tau,
+        function(cutpoint) pnorm(cutpoint - prior_parameters$eta),
         numeric(N)
       )
       response_prob <- cbind(
@@ -246,29 +293,80 @@ library(bayesplot)
         function(cumulative, draw) draw > cumulative
       ))
 
-      t0_trial <- data$minRT[data$participant] * t0_rel[data$participant]
-      boundary <- sc * alpha
-      drift <- abs(nu)
       decision_time <- draw_inverse_gaussian(
-        mu = boundary / drift,
-        lambda = boundary^2
+        mu = prior_parameters$bdd / prior_parameters$nu_abs,
+        lambda = prior_parameters$bdd^2
       )
 
       data.frame(
-        draw = draw_id,
+        draw = prior_parameters$draw,
         condition = factor(
           c("general", "domain")[data$condition],
           levels = c("general", "domain")
         ),
         response = response,
-        rt = t0_trial + decision_time
+        rt = prior_parameters$t0_trial + decision_time
       )
     }
 
     # Simulate prior-predictive datasets (set seed for reproducibilitity)
     set.seed(20261130)
-    prior_predictive <- bind_rows(lapply(
+    prior_parameter_draws <- lapply(
       seq_len(prior_predictive_draws),
+      draw_prior_parameters,
+      data = stan_data
+    )
+    prior_parameter_values <- bind_rows(lapply(
+      prior_parameter_draws,
+      `[[`,
+      "parameter_values"
+    ))
+    prior_parameter_summary <- prior_parameter_values %>%
+      group_by(parameter) %>%
+      summarise(
+        N = n(),
+        Mean = mean(value),
+        SD = sd(value),
+        Median = median(value),
+        `2.5%` = quantile(value, 0.025),
+        `25%` = quantile(value, 0.25),
+        `75%` = quantile(value, 0.75),
+        `97.5%` = quantile(value, 0.975),
+        .groups = "drop"
+      )
+    print(prior_parameter_summary)
+    write.csv(
+      prior_parameter_summary,
+      file.path(output_dir, "prior-parameter-summary.csv"),
+      row.names = FALSE
+    )
+    prior_parameter_plot <- ggplot(
+      prior_parameter_values,
+      aes(x = value)
+    ) +
+      geom_density(fill = "#0072B2", alpha = 0.25, linewidth = 0.7) +
+      facet_wrap(~ parameter, scales = "free", ncol = 2) +
+      labs(
+        title = "Prior distributions of model parameters",
+        subtitle = paste(
+          "Pooled across",
+          prior_predictive_draws,
+          "parameter draws"
+        ),
+        x = "Parameter value",
+        y = "Density"
+      ) +
+      theme_minimal()
+    ggsave(
+      file.path(output_dir, "prior-parameter-distributions.png"),
+      prior_parameter_plot,
+      width = 10,
+      height = 8,
+      dpi = 300
+    )
+
+    prior_predictive <- bind_rows(lapply(
+      prior_parameter_draws,
       simulate_prior_dataset,
       data = stan_data
     ))
