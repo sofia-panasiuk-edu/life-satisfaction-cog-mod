@@ -90,7 +90,6 @@ data {
   array[N] int<lower = 1, upper = 5> resp; // the number of response options (5)
   array[N] real<lower = 0> rt; // reaction time in seconds
   vector<lower = 0>[P] minRT; // participant-specific minimum RTs (upper bound for non-decision time parameters)
-  int<lower = 1, upper = I> a_constraint; // an index for an item to put a constraint on a_i
 }
 
 // Parameters estimated by Stan
@@ -103,7 +102,6 @@ parameters {
   vector<lower = 0>[4] omega_sd; // SDs ordered as theta conditions 1-2, then log_gamma conditions 1-2
   cholesky_factor_corr[4] L_R_participant; // correlations among participant deviations
   
-  vector[I - 1] log_a_free; // log item time-pressure (inverse of item discrimination)
   vector[I] b; // item strength parameter
   
   real<lower = 0> sc; // boundary scaling parameters
@@ -124,7 +122,7 @@ transformed parameters {
   vector[N] theta; // drift parameter selected for each observation
   vector[N] gamma; // gamma parameter selected for each observation
   // Other parameters
-  vector[I] a; // item discrimination
+  vector[I] a; // item discrimination, fixed to 1 for every item
   vector[N] alpha; // decision boundary before scaling
   vector[N] bdd; // scaled decision boundary
   vector[N] nu; // signed response drift
@@ -132,7 +130,7 @@ transformed parameters {
   vector[P] t0; // participant-specific non-decision time
   vector[N] tp; // non-decision time selected for each observation
   omega_sq = square(omega_sd); // making each sd into a variance 
-  t0 = minRT .* t0_rel;
+  t0 = 0.350 + (minRT - 0.350) .* t0_rel; // making sure non-decision time cannot be faster than 350 ms
 
   // Add correlated participant deviations to condition-level parameters.
   for (p in 1:P) {
@@ -155,19 +153,7 @@ transformed parameters {
     gamma_condition[c] = exp(log_gamma_condition[c]);
   }
 
-  // Exponentiate free item parameters and fix the selected item's a to 1 for identifiability. 
-  if (a_constraint == 1) {
-    a[1] = 1;
-    a[2:I] = exp(log_a_free);
-  } else if (a_constraint == I) {
-    a[1:(I - 1)] = exp(log_a_free);
-    a[I] = 1;
-  } else {
-    a[1:(a_constraint - 1)] = exp(log_a_free[1:(a_constraint - 1)]);
-    a[a_constraint] = 1;
-    a[(a_constraint + 1):I] =
-      exp(log_a_free[a_constraint:(I - 1)]);
-  }
+  a = rep_vector(1.0, I);
 
   // Select participant- and condition-specific values for each observation.
   for (n in 1:N) {
@@ -183,15 +169,14 @@ transformed parameters {
 
 // Prior distributions
 model {
-  sc ~ uniform(0, 10);
+  sc ~ uniform(0, 3);
   tau ~ uniform(-5, 5); 
-  omega_sd ~ normal(0, 1);
+  omega_sd ~ normal(0, 0.5);
   L_R_participant ~ lkj_corr_cholesky(1);
 
-  theta_condition ~ std_normal();
-  log_gamma_condition ~ std_normal();
-  log_a_free ~ normal(0, 5);
-  b ~ normal(0, 5);
+  theta_condition ~ normal(0, 0.75);
+  log_gamma_condition ~ normal(0, 0.5);
+  b ~ normal(0, 0.5);
   to_vector(z_participant) ~ std_normal(); // all participants have a participant deviation
   t0_rel ~ uniform(0, 1); // constrains non-decision time to be a fraction of minRT
 

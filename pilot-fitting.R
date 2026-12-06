@@ -112,8 +112,7 @@ library(bayesplot)
       participant = participant_index,
       resp = indexed$resp,
       rt = indexed$rt,
-      minRT = min_rt_by_participant,
-      a_constraint = length(items)
+      minRT = min_rt_by_participant
     )
   }
 
@@ -189,9 +188,9 @@ library(bayesplot)
       I <- data$I
       N <- data$N
 
-      theta_condition <- rnorm(2, 0, 1)
-      log_gamma_condition <- rnorm(2, 0, 1)
-      omega_sd <- abs(rnorm(4, mean = 0, sd = 1))
+      theta_condition <- rnorm(2, 0, 0.75)
+      log_gamma_condition <- rnorm(2, 0, 0.5)
+      omega_sd <- abs(rnorm(4, mean = 0, sd = 0.5))
       L_R_participant <- draw_lkj_cholesky(4, eta = 1)
       z_participant <- matrix(rnorm(P * 4), nrow = P, ncol = 4)
       participant_effect <- z_participant %*%
@@ -211,11 +210,9 @@ library(bayesplot)
       )
       gamma_participant <- exp(log_gamma_participant)
 
-      a <- numeric(I)
-      a[I] <- 1
-      a[seq_len(I - 1L)] <- exp(rnorm(I - 1L, 0, 0.5))
-      b <- rnorm(I, 0, 1)
-      sc <- runif(1, 0, 10)
+      a <- rep(1, I)
+      b <- rnorm(I, 0, 0.5)
+      sc <- runif(1, 0, 3)
       tau <- sort(runif(4, -5, 5))
       t0_rel <- runif(P, 0, 1)
 
@@ -226,7 +223,8 @@ library(bayesplot)
       eta <- alpha * nu
       bdd <- sc * alpha
       nu_abs <- abs(nu)
-      t0_trial <- data$minRT[data$participant] * t0_rel[data$participant]
+      t0 <- 0.350 + (data$minRT - 0.350) * t0_rel
+      t0_trial <- t0[data$participant]
 
       list(
         draw = draw_id,
@@ -265,6 +263,24 @@ library(bayesplot)
             parameter = "|nu_n|",
             index = seq_len(N),
             value = nu_abs
+          ),
+          data.frame(
+            draw = draw_id,
+            parameter = "bdd/|nu_n|",
+            index = seq_len(N),
+            value = bdd / nu_abs
+          ),
+          data.frame(
+            draw = draw_id,
+            parameter = "sc",
+            index = 1L,
+            value = sc
+          ),
+          data.frame(
+            draw = draw_id,
+            parameter = "t0",
+            index = seq_len(P),
+            value = t0
           )
         )
       )
@@ -305,7 +321,9 @@ library(bayesplot)
           levels = c("general", "domain")
         ),
         response = response,
-        rt = prior_parameters$t0_trial + decision_time
+        rt = prior_parameters$t0_trial + decision_time,
+        bdd = prior_parameters$bdd,
+        abs_nu = prior_parameters$nu_abs
       )
     }
 
@@ -321,6 +339,40 @@ library(bayesplot)
       `[[`,
       "parameter_values"
     ))
+    nu_abs_draws <- prior_parameter_values$value[
+      prior_parameter_values$parameter == "|nu_n|"
+    ]
+    bdd_draws <- prior_parameter_values$value[
+      prior_parameter_values$parameter == "bdd_n"
+    ]
+    bdd_over_nu_draws <- prior_parameter_values$value[
+      prior_parameter_values$parameter == "bdd/|nu_n|"
+    ]
+    prior_parameter_diagnostics <- data.frame(
+      Diagnostic = c(
+        "|nu_n| < 0.05",
+        "|nu_n| < 0.10",
+        "bdd_n > 10",
+        "bdd_n/|nu_n| > 10",
+        "bdd_n/|nu_n| > 30"
+      ),
+      N = c(
+        sum(nu_abs_draws < 0.05),
+        sum(nu_abs_draws < 0.10),
+        sum(bdd_draws > 10),
+        sum(bdd_over_nu_draws > 10),
+        sum(bdd_over_nu_draws > 30)
+      ),
+      Total = length(nu_abs_draws)
+    ) %>%
+      mutate(Proportion = N / Total)
+    print(prior_parameter_diagnostics)
+    write.csv(
+      prior_parameter_diagnostics,
+      file.path(output_dir, "prior-parameter-diagnostics.csv"),
+      row.names = FALSE
+    )
+
     prior_parameter_summary <- prior_parameter_values %>%
       group_by(parameter) %>%
       summarise(
@@ -344,7 +396,21 @@ library(bayesplot)
       prior_parameter_values,
       aes(x = value)
     ) +
-      geom_density(fill = "#0072B2", alpha = 0.25, linewidth = 0.7) +
+      geom_density(
+        data = filter(prior_parameter_values, parameter != "a_i"),
+        fill = "#0072B2",
+        alpha = 0.25,
+        linewidth = 0.7
+      ) +
+      geom_vline(
+        data = prior_parameter_values %>%
+          filter(parameter == "a_i") %>%
+          distinct(parameter, value),
+        aes(xintercept = value),
+        inherit.aes = FALSE,
+        colour = "#0072B2",
+        linewidth = 0.8
+      ) +
       facet_wrap(~ parameter, scales = "free", ncol = 2) +
       labs(
         title = "Prior distributions of model parameters",
@@ -586,6 +652,45 @@ library(bayesplot)
       ) +
       theme_minimal()
 
+    prior_rt_category_data <- prior_predictive %>%
+      mutate(
+        rt_category = case_when(
+          rt < 1 ~ "Under 1 second",
+          rt <= 13.8 ~ "1 to 13.8 seconds",
+          rt > 13.8 ~ "Above 13.8 seconds"
+        ),
+        rt_category = factor(
+          rt_category,
+          levels = c(
+            "Under 1 second",
+            "1 to 13.8 seconds",
+            "Above 13.8 seconds"
+          )
+        )
+      )
+    prior_bdd_drift_plot <- ggplot(
+      prior_rt_category_data,
+      aes(x = abs_nu, y = bdd, colour = rt_category)
+    ) +
+      geom_point(alpha = 0.25, size = 0.7) +
+      scale_x_log10() +
+      scale_y_log10() +
+      scale_colour_manual(
+        values = c(
+          "Under 1 second" = "#0072B2",
+          "1 to 13.8 seconds" = "#E69F00",
+          "Above 13.8 seconds" = "#D55E00"
+        )
+      ) +
+      labs(
+        title = "Prior-predictive decision boundary and absolute drift",
+        subtitle = "Both axes use a log10 scale",
+        x = "Absolute drift rate (|nu|)",
+        y = "Decision boundary (bdd)",
+        colour = "Simulated RT"
+      ) +
+      theme_minimal()
+
     ggsave(
       file.path(output_dir, "prior-predictive-rt.png"),
       prior_rt_plot,
@@ -598,6 +703,13 @@ library(bayesplot)
       prior_response_plot,
       width = 10,
       height = 5,
+      dpi = 300
+    )
+    ggsave(
+      file.path(output_dir, "prior-predictive-bdd-vs-abs-nu.png"),
+      prior_bdd_drift_plot,
+      width = 8,
+      height = 6,
       dpi = 300
     )
   }
