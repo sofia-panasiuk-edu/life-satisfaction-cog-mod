@@ -112,7 +112,8 @@ library(bayesplot)
       participant = participant_index,
       resp = indexed$resp,
       rt = indexed$rt,
-      minRT = min_rt_by_participant
+      minRT = min_rt_by_participant,
+      a_constraint = length(items)
     )
   }
 
@@ -190,27 +191,29 @@ library(bayesplot)
 
       theta_condition <- rnorm(2, 0, 0.5)
       log_gamma_condition <- rnorm(2, 0, 0.5)
-      omega_sd <- abs(rnorm(4, mean = 0, sd = 0.5))
-      L_R_participant <- draw_lkj_cholesky(4, eta = 1)
-      z_participant <- matrix(rnorm(P * 4), nrow = P, ncol = 4)
+      omega_sd <- abs(rnorm(2, mean = 0, sd = 0.5))
+      L_R_participant <- draw_lkj_cholesky(2, eta = 1)
+      z_participant <- matrix(rnorm(P * 2), nrow = P, ncol = 2)
       participant_effect <- z_participant %*%
         t(L_R_participant) %*% diag(omega_sd)
 
       theta_participant <- sweep(
-        participant_effect[, 1:2, drop = FALSE],
+        matrix(participant_effect[, 1], nrow = P, ncol = 2),
         2,
         theta_condition,
         "+"
       )
       log_gamma_participant <- sweep(
-        participant_effect[, 3:4, drop = FALSE],
+        matrix(participant_effect[, 2], nrow = P, ncol = 2),
         2,
         log_gamma_condition,
         "+"
       )
       gamma_participant <- exp(log_gamma_participant)
 
-      a <- rep(1, I)
+      a <- numeric(I)
+      a[I] <- 1
+      a[seq_len(I - 1L)] <- exp(rnorm(I - 1L, 0, 0.5))
       b <- rnorm(I, 0, 0.5)
       # sc <- runif(1, 0, 5) # temporarily disabled; fixed at 1
       tau <- sort(runif(4, -5, 5))
@@ -759,7 +762,7 @@ trace_plot_parameters <- c( # parameters to include in trace plots
   paste0("tau[", 1:4, "]"),
   paste0("theta_condition[", 1:2, "]"),
   paste0("gamma_condition[", 1:2, "]"),
-  paste0("omega_sd[", 1:4, "]")
+  paste0("omega_sd[", 1:2, "]")
 )
 
 trace_plot <- bayesplot::mcmc_trace( # trace plots for selected parameters
@@ -779,6 +782,7 @@ posterior_summaries <- joint_fit$summary() # check rhat and ESS bulk for diagnos
 population_parameters <- c(
   "theta_condition", # drift rate per condition
   "gamma_condition", # threshold per condition
+  "a", # item discrimination
   "omega_sd", # participant-specific standard deviations
   "t0", # participant-specific non-decision time
   "tau" # thresholds
@@ -791,8 +795,8 @@ population_posterior_summaries <- joint_fit$summary(
   mutate(
     condition = case_when(
       grepl("^t0\\[", variable) ~ "Participant",
-      grepl("^omega_sd\\[(1|3)\\]$", variable) ~ "General",
-      grepl("^omega_sd\\[(2|4)\\]$", variable) ~ "Domain",
+      grepl("^omega_sd\\[", variable) ~ "Participant",
+      grepl("^a\\[", variable) ~ "Item",
       grepl("\\[(1)\\]", variable) ~ "General",
       grepl("\\[(2)\\]", variable) ~ "Domain",
       TRUE ~ "Shared"
@@ -820,10 +824,8 @@ plot_parameters <- c(
   "tau[2]", # second threshold
   "tau[3]", # third threshold
   "tau[4]", # fourth threshold
-  "omega_sd[1]", # theta SD, general condition
-  "omega_sd[2]", # theta SD, domain condition
-  "omega_sd[3]", # log-gamma SD, general condition
-  "omega_sd[4]" # log-gamma SD, domain condition
+  "omega_sd[1]", # participant SD for theta
+  "omega_sd[2]" # participant SD for log-gamma
 )
 
 # Preparing posterior draws for plotting
@@ -834,10 +836,8 @@ posterior_draws <- as_draws_df(
   pivot_longer(everything(), names_to = "parameter", values_to = "value") %>%
   mutate(
     parameter = case_when(
-      parameter == "omega_sd[1]" ~ "omega_sd[theta,general]",
-      parameter == "omega_sd[2]" ~ "omega_sd[theta,domain]",
-      parameter == "omega_sd[3]" ~ "omega_sd[log_gamma,general]",
-      parameter == "omega_sd[4]" ~ "omega_sd[log_gamma,domain]",
+      parameter == "omega_sd[1]" ~ "omega_sd[theta]",
+      parameter == "omega_sd[2]" ~ "omega_sd[log_gamma]",
       TRUE ~ parameter
     ),
     condition = case_when(

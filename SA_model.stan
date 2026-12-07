@@ -90,6 +90,7 @@ data {
   array[N] int<lower = 1, upper = 5> resp; // the number of response options (5)
   array[N] real<lower = 0> rt; // reaction time in seconds
   vector<lower = 0>[P] minRT; // participant-specific minimum RTs (upper bound for non-decision time parameters)
+  int<lower = 1, upper = I> a_constraint; // item whose discrimination is fixed to 1
 }
 
 // Parameters estimated by Stan
@@ -97,11 +98,12 @@ parameters {
   vector[2] theta_condition; // population drift parameter by condition
   vector[2] log_gamma_condition; // population log threshold parameter by condition
   
-  // Four correlated participant effects: theta by condition, then log_gamma by condition.
-  matrix[P, 4] z_participant; // non-centered participant deviations
-  vector<lower = 0>[4] omega_sd; // SDs for theta and log_gamma effects by condition
-  cholesky_factor_corr[4] L_R_participant; // correlations among participant effects
+  // Two correlated participant effects shared across conditions: theta and log_gamma.
+  matrix[P, 2] z_participant; // non-centered participant deviations
+  vector<lower = 0>[2] omega_sd; // SDs for theta and log_gamma participant effects
+  cholesky_factor_corr[2] L_R_participant; // correlation between participant effects
   
+  vector[I - 1] log_a_free; // log item time-pressure (inverse of item discrimination)
   vector[I] b; // item strength parameter
   
   // real<lower = 0> sc; // temporarily disabled; boundary scale is fixed at 1
@@ -117,12 +119,12 @@ transformed parameters {
   matrix[P, 2] gamma_participant; // participant gamma parameters by condition
   // Condition level parameters
   vector[2] gamma_condition; // population gamma (exponentiated)
-  vector[4] omega_sq; // variances for theta and log_gamma effects by condition
+  vector[2] omega_sq; // variances for theta and log_gamma participant effects
   // Particant x condition value for each observation
   vector[N] theta; // drift parameter selected for each observation
   vector[N] gamma; // gamma parameter selected for each observation
   // Other parameters
-  vector[I] a; // item discrimination, fixed to 1 for every item
+  vector[I] a; // item discrimination
   vector[N] alpha; // decision boundary (gamma / a)
   vector[N] bdd; // decision boundary with sc fixed at 1
   vector[N] nu; // signed response drift
@@ -132,16 +134,16 @@ transformed parameters {
   omega_sq = square(omega_sd); // making each sd into a variance 
   t0 = 0.350 + (minRT - 0.350) .* t0_rel; // making sure non-decision time cannot be faster than 350 ms
 
-  // Add condition-specific participant deviations to the condition means.
+  // Add the same participant deviation to each condition-specific parameter.
   for (p in 1:P) {
-    vector[4] participant_effect =
+    vector[2] participant_effect =
       diag_pre_multiply(omega_sd, L_R_participant)
       * z_participant[p]';
     for (c in 1:2) {
       theta_participant[p, c] =
-        theta_condition[c] + participant_effect[c];
+        theta_condition[c] + participant_effect[1];
       log_gamma_participant[p, c] =
-        log_gamma_condition[c] + participant_effect[c + 2];
+        log_gamma_condition[c] + participant_effect[2];
       gamma_participant[p, c] =
         exp(log_gamma_participant[p, c]);
     }
@@ -152,7 +154,15 @@ transformed parameters {
     gamma_condition[c] = exp(log_gamma_condition[c]);
   }
 
-  a = rep_vector(1.0, I);
+  for (i in 1:I) {
+    if (i == a_constraint) {
+      a[i] = 1;
+    } else if (i < a_constraint) {
+      a[i] = exp(log_a_free[i]);
+    } else {
+      a[i] = exp(log_a_free[i - 1]);
+    }
+  }
 
   // Select participant- and condition-specific values for each observation.
   for (n in 1:N) {
@@ -175,6 +185,7 @@ model {
 
   theta_condition ~ normal(0, 0.5);
   log_gamma_condition ~ normal(0, 0.5);
+  log_a_free ~ normal(0, 0.5);
   b ~ normal(0, 0.5);
   to_vector(z_participant) ~ std_normal(); // all participants have a participant deviation
   t0_rel ~ uniform(0, 1); // constrains non-decision time to be a fraction of minRT
@@ -187,7 +198,7 @@ model {
 // Derived quantities saved with the posterior draws
 generated quantities {
   real dev;
-  corr_matrix[4] R_participant =
+  corr_matrix[2] R_participant =
     multiply_lower_tri_self_transpose(L_R_participant);
   // Deviance from the joint response and reaction-time log-likelihoods.
   dev = -2 * SA_resp_lpmf(resp | alpha, nu, tau) -
