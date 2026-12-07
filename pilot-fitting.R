@@ -188,22 +188,22 @@ library(bayesplot)
       I <- data$I
       N <- data$N
 
-      theta_condition <- rnorm(2, 0, 0.75)
+      theta_condition <- rnorm(2, 0, 0.5)
       log_gamma_condition <- rnorm(2, 0, 0.5)
-      omega_sd <- abs(rnorm(4, mean = 0, sd = 0.5))
-      L_R_participant <- draw_lkj_cholesky(4, eta = 1)
-      z_participant <- matrix(rnorm(P * 4), nrow = P, ncol = 4)
+      omega_sd <- abs(rnorm(2, mean = 0, sd = 0.5))
+      L_R_participant <- draw_lkj_cholesky(2, eta = 1)
+      z_participant <- matrix(rnorm(P * 2), nrow = P, ncol = 2)
       participant_effect <- z_participant %*%
         t(L_R_participant) %*% diag(omega_sd)
 
       theta_participant <- sweep(
-        participant_effect[, 1:2, drop = FALSE],
+        matrix(participant_effect[, 1], nrow = P, ncol = 2),
         2,
         theta_condition,
         "+"
       )
       log_gamma_participant <- sweep(
-        participant_effect[, 3:4, drop = FALSE],
+        matrix(participant_effect[, 2], nrow = P, ncol = 2),
         2,
         log_gamma_condition,
         "+"
@@ -212,7 +212,7 @@ library(bayesplot)
 
       a <- rep(1, I)
       b <- rnorm(I, 0, 0.5)
-      sc <- runif(1, 0, 3)
+      # sc <- runif(1, 0, 5) # temporarily disabled; fixed at 1
       tau <- sort(runif(4, -5, 5))
       t0_rel <- runif(P, 0, 1)
 
@@ -221,7 +221,7 @@ library(bayesplot)
       alpha <- gamma / a[data$item]
       nu <- theta - b[data$item]
       eta <- alpha * nu
-      bdd <- sc * alpha
+      bdd <- alpha
       nu_abs <- abs(nu)
       t0 <- 0.350 + (data$minRT - 0.350) * t0_rel
       t0_trial <- t0[data$participant]
@@ -269,12 +269,6 @@ library(bayesplot)
             parameter = "bdd/|nu_n|",
             index = seq_len(N),
             value = bdd / nu_abs
-          ),
-          data.frame(
-            draw = draw_id,
-            parameter = "sc",
-            index = 1L,
-            value = sc
           ),
           data.frame(
             draw = draw_id,
@@ -352,6 +346,7 @@ library(bayesplot)
       Diagnostic = c(
         "|nu_n| < 0.05",
         "|nu_n| < 0.10",
+        "|nu_n| > 5",
         "bdd_n > 10",
         "bdd_n/|nu_n| > 10",
         "bdd_n/|nu_n| > 30"
@@ -359,6 +354,7 @@ library(bayesplot)
       N = c(
         sum(nu_abs_draws < 0.05),
         sum(nu_abs_draws < 0.10),
+        sum(nu_abs_draws > 5.00),
         sum(bdd_draws > 10),
         sum(bdd_over_nu_draws > 10),
         sum(bdd_over_nu_draws > 30)
@@ -740,6 +736,10 @@ saveRDS(
   file.path(output_dir, "single-accumulator-joint-draws.rds")
 )
 
+# Load the saved fit and draws into the workspace.
+joint_fit <- readRDS(file.path(output_dir, "single-accumulator-joint-fit.rds"))
+joint_draws <- readRDS(file.path(output_dir, "single-accumulator-joint-draws.rds"))
+
 ### Diagnostic checks and summaries of the fitted model
 
 # Check diagnostic warning and summaries
@@ -756,9 +756,9 @@ t0_diagnostic_indices <- unique(round(seq(
 
 trace_plot_parameters <- c( # parameters to include in trace plots
   paste0("t0_rel[", t0_diagnostic_indices, "]"),
-  "sc",
   paste0("tau[", 1:4, "]"),
-  paste0("omega_sd[", 1:4, "]")
+  paste0("theta_condition[", 1:2, "]"),
+  paste0("gamma_condition[", 1:2, "]")
 )
 
 trace_plot <- bayesplot::mcmc_trace( # trace plots for selected parameters
@@ -778,7 +778,7 @@ posterior_summaries <- joint_fit$summary() # check rhat and ESS bulk for diagnos
 population_parameters <- c(
   "theta_condition", # drift rate per condition
   "gamma_condition", # threshold per condition
-  "sc", # scaling parameter
+  "omega_sd", # participant-specific standard deviations
   "t0", # participant-specific non-decision time
   "tau" # thresholds
 )
@@ -790,6 +790,7 @@ population_posterior_summaries <- joint_fit$summary(
   mutate(
     condition = case_when(
       grepl("^t0\\[", variable) ~ "Participant",
+      grepl("^omega_sd\\[", variable) ~ "Participant",
       grepl("\\[(1)\\]", variable) ~ "General",
       grepl("\\[(2)\\]", variable) ~ "Domain",
       TRUE ~ "Shared"
@@ -816,7 +817,9 @@ plot_parameters <- c(
   "tau[1]", # first threshold
   "tau[2]", # second threshold
   "tau[3]", # third threshold
-  "tau[4]" # fourth threshold
+  "tau[4]", # fourth threshold
+  "omega_sd[1]", # participant SD for theta
+  "omega_sd[2]" # participant SD for log-gamma
 )
 
 # Preparing posterior draws for plotting
@@ -826,8 +829,13 @@ posterior_draws <- as_draws_df(
   select(-.chain, -.iteration, -.draw) %>%
   pivot_longer(everything(), names_to = "parameter", values_to = "value") %>%
   mutate(
+    parameter = case_when(
+      parameter == "omega_sd[1]" ~ "omega_sd[theta]",
+      parameter == "omega_sd[2]" ~ "omega_sd[log_gamma]",
+      TRUE ~ parameter
+    ),
     condition = case_when(
-      grepl("^tau", parameter) ~ "shared",
+      grepl("^tau|^omega_sd", parameter) ~ "shared",
       grepl("\\[1\\]", parameter) ~ "general",
       grepl("\\[2\\]", parameter) ~ "domain",
       TRUE ~ "shared"
