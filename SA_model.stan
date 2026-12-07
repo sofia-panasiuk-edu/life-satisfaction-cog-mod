@@ -97,10 +97,10 @@ parameters {
   vector[2] theta_condition; // population drift parameter by condition
   vector[2] log_gamma_condition; // population log threshold parameter by condition
   
-  // Two correlated participant effects shared across conditions: theta and log_gamma.
-  matrix[P, 2] z_participant; // non-centered participant deviations
-  vector<lower = 0>[2] omega_sd; // SDs for theta and log_gamma participant effects
-  cholesky_factor_corr[2] L_R_participant; // correlation between participant effects
+  // Four correlated participant effects: theta by condition, then log_gamma by condition.
+  matrix[P, 4] z_participant; // non-centered participant deviations
+  vector<lower = 0>[4] omega_sd; // SDs for theta and log_gamma effects by condition
+  cholesky_factor_corr[4] L_R_participant; // correlations among participant effects
   
   vector[I] b; // item strength parameter
   
@@ -117,7 +117,7 @@ transformed parameters {
   matrix[P, 2] gamma_participant; // participant gamma parameters by condition
   // Condition level parameters
   vector[2] gamma_condition; // population gamma (exponentiated)
-  vector[2] omega_sq; // variances for theta and log_gamma participant effects
+  vector[4] omega_sq; // variances for theta and log_gamma effects by condition
   // Particant x condition value for each observation
   vector[N] theta; // drift parameter selected for each observation
   vector[N] gamma; // gamma parameter selected for each observation
@@ -132,16 +132,16 @@ transformed parameters {
   omega_sq = square(omega_sd); // making each sd into a variance 
   t0 = 0.350 + (minRT - 0.350) .* t0_rel; // making sure non-decision time cannot be faster than 350 ms
 
-  // Add the same participant deviation to each condition-specific parameter.
+  // Add condition-specific participant deviations to the condition means.
   for (p in 1:P) {
-    vector[2] participant_effect =
+    vector[4] participant_effect =
       diag_pre_multiply(omega_sd, L_R_participant)
       * z_participant[p]';
     for (c in 1:2) {
       theta_participant[p, c] =
-        theta_condition[c] + participant_effect[1];
+        theta_condition[c] + participant_effect[c];
       log_gamma_participant[p, c] =
-        log_gamma_condition[c] + participant_effect[2];
+        log_gamma_condition[c] + participant_effect[c + 2];
       gamma_participant[p, c] =
         exp(log_gamma_participant[p, c]);
     }
@@ -187,7 +187,7 @@ model {
 // Derived quantities saved with the posterior draws
 generated quantities {
   real dev;
-  corr_matrix[2] R_participant =
+  corr_matrix[4] R_participant =
     multiply_lower_tri_self_transpose(L_R_participant);
   // Deviance from the joint response and reaction-time log-likelihoods.
   dev = -2 * SA_resp_lpmf(resp | alpha, nu, tau) -

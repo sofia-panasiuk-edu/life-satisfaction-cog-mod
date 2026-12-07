@@ -190,20 +190,20 @@ library(bayesplot)
 
       theta_condition <- rnorm(2, 0, 0.5)
       log_gamma_condition <- rnorm(2, 0, 0.5)
-      omega_sd <- abs(rnorm(2, mean = 0, sd = 0.5))
-      L_R_participant <- draw_lkj_cholesky(2, eta = 1)
-      z_participant <- matrix(rnorm(P * 2), nrow = P, ncol = 2)
+      omega_sd <- abs(rnorm(4, mean = 0, sd = 0.5))
+      L_R_participant <- draw_lkj_cholesky(4, eta = 1)
+      z_participant <- matrix(rnorm(P * 4), nrow = P, ncol = 4)
       participant_effect <- z_participant %*%
         t(L_R_participant) %*% diag(omega_sd)
 
       theta_participant <- sweep(
-        matrix(participant_effect[, 1], nrow = P, ncol = 2),
+        participant_effect[, 1:2, drop = FALSE],
         2,
         theta_condition,
         "+"
       )
       log_gamma_participant <- sweep(
-        matrix(participant_effect[, 2], nrow = P, ncol = 2),
+        participant_effect[, 3:4, drop = FALSE],
         2,
         log_gamma_condition,
         "+"
@@ -758,7 +758,8 @@ trace_plot_parameters <- c( # parameters to include in trace plots
   paste0("t0_rel[", t0_diagnostic_indices, "]"),
   paste0("tau[", 1:4, "]"),
   paste0("theta_condition[", 1:2, "]"),
-  paste0("gamma_condition[", 1:2, "]")
+  paste0("gamma_condition[", 1:2, "]"),
+  paste0("omega_sd[", 1:4, "]")
 )
 
 trace_plot <- bayesplot::mcmc_trace( # trace plots for selected parameters
@@ -790,7 +791,8 @@ population_posterior_summaries <- joint_fit$summary(
   mutate(
     condition = case_when(
       grepl("^t0\\[", variable) ~ "Participant",
-      grepl("^omega_sd\\[", variable) ~ "Participant",
+      grepl("^omega_sd\\[(1|3)\\]$", variable) ~ "General",
+      grepl("^omega_sd\\[(2|4)\\]$", variable) ~ "Domain",
       grepl("\\[(1)\\]", variable) ~ "General",
       grepl("\\[(2)\\]", variable) ~ "Domain",
       TRUE ~ "Shared"
@@ -818,8 +820,10 @@ plot_parameters <- c(
   "tau[2]", # second threshold
   "tau[3]", # third threshold
   "tau[4]", # fourth threshold
-  "omega_sd[1]", # participant SD for theta
-  "omega_sd[2]" # participant SD for log-gamma
+  "omega_sd[1]", # theta SD, general condition
+  "omega_sd[2]", # theta SD, domain condition
+  "omega_sd[3]", # log-gamma SD, general condition
+  "omega_sd[4]" # log-gamma SD, domain condition
 )
 
 # Preparing posterior draws for plotting
@@ -830,8 +834,10 @@ posterior_draws <- as_draws_df(
   pivot_longer(everything(), names_to = "parameter", values_to = "value") %>%
   mutate(
     parameter = case_when(
-      parameter == "omega_sd[1]" ~ "omega_sd[theta]",
-      parameter == "omega_sd[2]" ~ "omega_sd[log_gamma]",
+      parameter == "omega_sd[1]" ~ "omega_sd[theta,general]",
+      parameter == "omega_sd[2]" ~ "omega_sd[theta,domain]",
+      parameter == "omega_sd[3]" ~ "omega_sd[log_gamma,general]",
+      parameter == "omega_sd[4]" ~ "omega_sd[log_gamma,domain]",
       TRUE ~ parameter
     ),
     condition = case_when(
