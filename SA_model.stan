@@ -56,7 +56,7 @@ functions {
   // Function #4: Log-likelihood of RTs using the inverse-Gaussian PDF.
     // log pdf of RTs of the single accumulator model (within-trial variability is fixed to 1)
     // rt: a vector of response times 
-    // vector bdd: N scaled decision boundaries, sc * (gamma / a)
+    // vector bdd: N decision boundaries, gamma / a
     // vector nu: N drift rate, abs(theta - b)
     // vector tp: N nondecision time for person p
   real SA_rt_lpdf(array[] real rt, vector bdd, vector nu, vector tp) {
@@ -97,14 +97,14 @@ parameters {
   vector[2] theta_condition; // population drift parameter by condition
   vector[2] log_gamma_condition; // population log threshold parameter by condition
   
-  // Four correlated participant effects: theta in both conditions, then log_gamma in both.
-  matrix[P, 4] z_participant; // non-centered participant deviations
-  vector<lower = 0>[4] omega_sd; // SDs ordered as theta conditions 1-2, then log_gamma conditions 1-2
-  cholesky_factor_corr[4] L_R_participant; // correlations among participant deviations
+  // Two correlated participant effects shared across conditions: theta and log_gamma.
+  matrix[P, 2] z_participant; // non-centered participant deviations
+  vector<lower = 0>[2] omega_sd; // SDs for theta and log_gamma participant effects
+  cholesky_factor_corr[2] L_R_participant; // correlation between participant effects
   
   vector[I] b; // item strength parameter
   
-  real<lower = 0> sc; // boundary scaling parameters
+  // real<lower = 0> sc; // temporarily disabled; boundary scale is fixed at 1
   vector<lower = 0, upper = 1>[P] t0_rel; // // participant-specific baseline non-decision time as a fraction of minRT
   ordered[4] tau; // cutpoints for the five response categories
 }
@@ -117,14 +117,14 @@ transformed parameters {
   matrix[P, 2] gamma_participant; // participant gamma parameters by condition
   // Condition level parameters
   vector[2] gamma_condition; // population gamma (exponentiated)
-  vector[4] omega_sq; // variances ordered as theta conditions 1-2, then log_gamma conditions 1-2
+  vector[2] omega_sq; // variances for theta and log_gamma participant effects
   // Particant x condition value for each observation
   vector[N] theta; // drift parameter selected for each observation
   vector[N] gamma; // gamma parameter selected for each observation
   // Other parameters
   vector[I] a; // item discrimination, fixed to 1 for every item
-  vector[N] alpha; // decision boundary before scaling
-  vector[N] bdd; // scaled decision boundary
+  vector[N] alpha; // decision boundary (gamma / a)
+  vector[N] bdd; // decision boundary with sc fixed at 1
   vector[N] nu; // signed response drift
   vector[N] nu_abs; // positive drift used in the RT likelihood
   vector[P] t0; // participant-specific non-decision time
@@ -132,17 +132,16 @@ transformed parameters {
   omega_sq = square(omega_sd); // making each sd into a variance 
   t0 = 0.350 + (minRT - 0.350) .* t0_rel; // making sure non-decision time cannot be faster than 350 ms
 
-  // Add correlated participant deviations to condition-level parameters.
+  // Add the same participant deviation to each condition-specific parameter.
   for (p in 1:P) {
-    vector[4] participant_effect =
+    vector[2] participant_effect =
       diag_pre_multiply(omega_sd, L_R_participant)
       * z_participant[p]';
     for (c in 1:2) {
-      // The first two deviations apply to theta; the next two to log_gamma.
       theta_participant[p, c] =
-        theta_condition[c] + participant_effect[c];
+        theta_condition[c] + participant_effect[1];
       log_gamma_participant[p, c] =
-        log_gamma_condition[c] + participant_effect[c + 2];
+        log_gamma_condition[c] + participant_effect[2];
       gamma_participant[p, c] =
         exp(log_gamma_participant[p, c]);
     }
@@ -161,7 +160,7 @@ transformed parameters {
     theta[n] = theta_participant[participant[n], condition[n]];
     gamma[n] = gamma_participant[participant[n], condition[n]];
     alpha[n] = gamma[n] / a[item[n]];
-    bdd[n] = sc * alpha[n];
+    bdd[n] = alpha[n];
     nu[n] = theta[n] - b[item[n]];
     nu_abs[n] = abs(nu[n]); // drift rate for the Wiener process
   }
@@ -169,12 +168,12 @@ transformed parameters {
 
 // Prior distributions
 model {
-  sc ~ uniform(0, 3);
+  // sc ~ uniform(0, 5); // temporarily disabled
   tau ~ uniform(-5, 5); 
   omega_sd ~ normal(0, 0.5);
   L_R_participant ~ lkj_corr_cholesky(1);
 
-  theta_condition ~ normal(0, 0.75);
+  theta_condition ~ normal(0, 0.5);
   log_gamma_condition ~ normal(0, 0.5);
   b ~ normal(0, 0.5);
   to_vector(z_participant) ~ std_normal(); // all participants have a participant deviation
@@ -188,7 +187,7 @@ model {
 // Derived quantities saved with the posterior draws
 generated quantities {
   real dev;
-  corr_matrix[4] R_participant =
+  corr_matrix[2] R_participant =
     multiply_lower_tri_self_transpose(L_R_participant);
   // Deviance from the joint response and reaction-time log-likelihoods.
   dev = -2 * SA_resp_lpmf(resp | alpha, nu, tau) -
